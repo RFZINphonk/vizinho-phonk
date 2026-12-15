@@ -356,7 +356,7 @@ addEventListener('pointermove',e=>{if(!toque)return;const dx=e.clientX-toque[0],
 addEventListener('pointerup',()=>toque=null);addEventListener('pointercancel',()=>toque=null);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pausa=true;else if(pausa){pausa=false;if(run)conta=3;try{som&&som.resume()}catch(e){}}});
 /* menu */
-$('b').onclick=()=>{if(viuIntro){comeca();return}viuIntro=true;audio();$('menu').hidden=true;$('hud').style.visibility='hidden';bm.style.display='none';intro=.001};
+$('b').onclick=()=>{audio();$('menu').hidden=true;$('hud').style.visibility='hidden';bm.style.display='none';intro=.001};
 $('br').onclick=()=>{const T=$('top');T.innerHTML='';$('recs').textContent=rec?`Seu recorde: ${rec} pts · melhor tempo ${relogio(recT)}`:'';
  rank.forEach((r,i)=>{const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');a.textContent=`${i<3?['🥇','🥈','🥉'][i]:(i+1)+'º'} ${r.n}`;b.textContent=`${r.p} pts · ${r.t!=null?relogio(r.t):'-'}`;li.append(a,b);if(r===ultimo)li.className='eu';T.append(li)});
  if(!rank.length)T.textContent='Ninguém jogou ainda.';tela('ranking')};
