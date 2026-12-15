@@ -247,7 +247,7 @@ c.addEventListener('pointerdown',e=>{toque=[e.clientX,e.clientY]});
 addEventListener('pointermove',e=>{if(!toque)return;const dx=e.clientX-toque[0],dy=e.clientY-toque[1];if(Math.max(Math.abs(dx),Math.abs(dy))<28)return;
  if(Math.abs(dx)>Math.abs(dy))mover(Math.sign(dx));else if(dy<0)pula();else desliza();toque=null});
 addEventListener('pointerup',()=>toque=null);addEventListener('pointercancel',()=>toque=null);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pausa=true;else if(pausa){pausa=false;if(run)conta=3}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pausa=true;else if(pausa){pausa=false;if(run)conta=3;try{som&&som.resume()}catch(e){}}});
 /* menu */
 $('b').onclick=comeca;
 $('br').onclick=()=>{$('top').innerHTML='';for(const r of rank){const li=document.createElement('li');li.textContent=`${r.n}: ${r.p} pts`;$('top').append(li)}if(!rank.length)$('top').textContent='Ninguém jogou ainda.';tela('ranking')};
@@ -286,20 +286,26 @@ try{musica=localStorage.musica!=='0'}catch(e){}
 const SINO=[75,0,75,78,0,75,0,73,75,0,75,82,0,80,78,0,75,0,75,78,0,75,0,73,70,0,70,73,0,75,73,0];
 const GRAVE=[39,0,0,39,0,0,39,0,0,0,39,0,37,0,0,0];
 const hz=n=>440*2**((n-69)/12);
-let saida,ruido;
-function mesa(){saida=som.createDynamicsCompressor();saida.connect(som.destination);ruido=som.createBuffer(1,som.sampleRate*.3,som.sampleRate);const d=ruido.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
-function env(q,dur,vol,destino){const g=som.createGain();g.gain.setValueAtTime(vol,q);g.gain.exponentialRampToValueAtTime(.001,q+dur);g.connect(destino||saida);return g}
-function osc(tipo,f,q,dur,para){const o=som.createOscillator();o.type=tipo;o.frequency.setValueAtTime(f,q);o.connect(para);o.start(q);o.stop(q+dur);return o}
-function sino(n,q){const f=som.createBiquadFilter();f.type='bandpass';f.frequency.value=hz(n)*1.4;f.Q.value=1.4;f.connect(env(q,.19,.2));osc('square',hz(n),q,.2,f);osc('square',hz(n)*1.48,q,.2,f)}
-function grave(n,q){const d=som.createWaveShaper(),curva=new Float32Array(256);for(let i=0;i<256;i++)curva[i]=Math.tanh((i/128-1)*4);d.curve=curva;d.connect(env(q,.34,.22));
+let C,saida,ruido,loopBuf=null,fonte=null,tIni=0,desvio=0,fazendo=false;
+const PASSO=60/130/4,DUR=32*PASSO;
+function mesa(){saida=C.createDynamicsCompressor();saida.connect(C.destination);ruido=C.createBuffer(1,C.sampleRate*.3,C.sampleRate);const d=ruido.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+function env(q,dur,vol,destino){const g=C.createGain();g.gain.setValueAtTime(vol,q);g.gain.exponentialRampToValueAtTime(.001,q+dur);g.connect(destino||saida);return g}
+function osc(tipo,f,q,dur,para){const o=C.createOscillator();o.type=tipo;o.frequency.setValueAtTime(f,q);o.connect(para);o.start(q);o.stop(q+dur);return o}
+function sino(n,q){const f=C.createBiquadFilter();f.type='bandpass';f.frequency.value=hz(n)*1.4;f.Q.value=1.4;f.connect(env(q,.19,.2));osc('square',hz(n),q,.2,f);osc('square',hz(n)*1.48,q,.2,f)}
+function grave(n,q){const d=C.createWaveShaper(),curva=new Float32Array(256);for(let i=0;i<256;i++)curva[i]=Math.tanh((i/128-1)*4);d.curve=curva;d.connect(env(q,.34,.22));
  const o=osc('sine',hz(n)*2.5,q,.35,d);o.frequency.exponentialRampToValueAtTime(hz(n),q+.07)}
-function chiado(q,dur,vol,tipo,freq){const s=som.createBufferSource(),f=som.createBiquadFilter();s.buffer=ruido;f.type=tipo;f.frequency.value=freq;s.connect(f).connect(env(q,dur,vol));s.start(q);s.stop(q+dur)}
-setInterval(()=>{if(!som||!musica||!run||pausa||document.hidden){proxNota=0;return}
- if(!saida)mesa();if(proxNota<som.currentTime){proxNota=som.currentTime+.05}
- while(proxNota<som.currentTime+.2){const i=passo%16,m=SINO[passo%32];
-  if(m)sino(m,proxNota);if(GRAVE[i])grave(GRAVE[i],proxNota);
-  if(i%8===4)chiado(proxNota,.14,.3,'bandpass',1800);chiado(proxNota,.035,i%2?.05:.1,'highpass',7000);
-  passo++;proxNota+=60/130/4}},40);
+function chiado(q,dur,vol,tipo,freq){const s=C.createBufferSource(),f=C.createBiquadFilter();s.buffer=ruido;f.type=tipo;f.frequency.value=freq;s.connect(f).connect(env(q,dur,vol));s.start(q);s.stop(q+dur)}
+/* toca o loop pronto: leve para o celular e sem falhas */
+function preparaLoop(){if(fazendo||loopBuf)return;fazendo=true;
+ try{C=new OfflineAudioContext(1,Math.ceil(som.sampleRate*(DUR+.5)),som.sampleRate);mesa();
+  for(let p=0;p<32;p++){const q=p*PASSO,i=p%16,m=SINO[p];if(m)sino(m,q);if(GRAVE[i])grave(GRAVE[i],q);if(i%8===4)chiado(q,.14,.3,'bandpass',1800);chiado(q,.035,i%2?.05:.1,'highpass',7000)}
+  C.startRendering().then(b=>{loopBuf=b},()=>{fazendo=false})}catch(e){fazendo=false}}
+function paraMusica(){if(!fonte)return;desvio=(som.currentTime-tIni)%DUR;try{fonte.stop()}catch(e){}fonte=null}
+setInterval(()=>{if(!som)return;const quer=musica&&run&&!pausa&&!document.hidden;
+ if(!quer){paraMusica();return}
+ if(som.state!=='running')som.resume().catch(()=>{});
+ if(!loopBuf){preparaLoop();return}
+ if(!fonte){const s=som.createBufferSource(),g=som.createGain();g.gain.value=1;s.buffer=loopBuf;s.loop=true;s.loopStart=0;s.loopEnd=DUR;s.connect(g).connect(som.destination);tIni=som.currentTime-desvio;s.start(0,desvio);fonte=s}},100);
 const bm=document.createElement('button');bm.style.cssText='position:absolute;top:14px;right:14px;padding:8px 12px;font-size:14px';
 const rotulo=()=>{bm.textContent=musica?'♪ Música: sim':'♪ Música: não'};rotulo();
 bm.onclick=()=>{musica=!musica;salva('musica',musica?'1':'0');rotulo()};$('j').append(bm);
